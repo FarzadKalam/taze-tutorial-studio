@@ -5,7 +5,14 @@ import { jobPath, readJson, scenario, writeJson } from './lib/runtime.mjs';
 import { fingerprint } from './workflow.mjs';
 
 export function reviewText(flow) {
-  return `# متن و سناریوی نهایی پیشنهادی\n\nآموزش: ${flow.title}\n\nلحن: ساده، کاربردی، محاوره‌ای و فارسی رایج ایران.\n\nمدل صدا: ${flow.voice?.model || 'مدل حساب'}؛ صدای پیشنهادی: ${flow.voice?.voice || 'صدای حساب'}. انتخاب نهایی نیازمند تأیید کاربر است.\n\nهویت بصری: تم جاری PublicSite، لوگوی F01 و فونت پیدا.\n\nتدوین: زوم به کنترل مرتبط و بازگشت به نمای کامل، نشانگر نرم با رد کوتاه و حلقهٔ کلیک؛ در گوشی نشان لمس. مبنای سلیقه: راهنمای video-kit با اولویت خوانایی و آموزش درست.\n\nنوع ضبط: رابط واقعی محصول با داده و پاسخ سرویس شبیه‌سازی‌شده؛ نشان «محیط آموزشی» در تصویر باقی می‌ماند. برنامه‌های بیرونی در قاب گوشی به‌صورت بازسازی آموزشی با منبع و برچسب مشخص می‌شوند؛ ظاهر دقیق نسخهٔ جاری آن‌ها ادعا نمی‌شود.\n\nاین نسخه پیش از تولید صدا، ضبط یا تدوین به تأیید صاحب کار نیاز دارد.\n\n${flow.steps.map((step, index) => `## ${index + 1}. ${step.title}\n\n**نریشن دقیق:** ${step.say}\n\n**آنچه در تصویر می‌بینیم:** ${step.visual || 'تعریف نشده؛ پیش از تأیید تکمیل شود.'}\n\n**متن روی تصویر:** ${step.caption}\n`).join('\n')}\n`;
+  const scenes = flow.steps.map((step, index) => {
+    const chapter = flow.chapters?.find(item => item.id === step.chapter);
+    const opening = chapter && (index === 0 || flow.steps[index - 1].chapter !== step.chapter);
+    const header = opening ? `## فصل: ${chapter.title}\n\n` : '';
+    return `${header}${chapter ? '###' : '##'} ${index + 1}. ${step.title}\n\n**نریشن دقیق:** ${step.say}\n\n**آنچه در تصویر می‌بینیم:** ${step.visual || 'تعریف نشده؛ پیش از تأیید تکمیل شود.'}\n\n**متن روی تصویر:** ${step.caption}\n`;
+  }).join('\n');
+  const overview = flow.chapters?.length ? `\n\n${flow.chapters.length} فصل، ${flow.steps.length} صحنه\n\n${(flow.prerequisites || []).map(item => `- ${item}`).join('\n')}` : '';
+  return `# متن و سناریوی نهایی پیشنهادی\n\nآموزش: ${flow.title}${overview}\n\nلحن: ساده، کاربردی، محاوره‌ای و فارسی رایج ایران.\n\nمدل صدا: ${flow.voice?.model || 'مدل حساب'}؛ صدای پیشنهادی: ${flow.voice?.voice || 'صدای حساب'}. انتخاب نهایی نیازمند تأیید کاربر است.\n\nهویت بصری: تم جاری PublicSite، لوگوی F01 و فونت پیدا.\n\nتدوین: زوم به کنترل مرتبط و بازگشت به نمای کامل، نشانگر نرم با رد کوتاه و حلقهٔ کلیک؛ در گوشی نشان لمس. مبنای سلیقه: راهنمای video-kit با اولویت خوانایی و آموزش درست.\n\nنوع ضبط: رابط واقعی محصول با داده و پاسخ سرویس شبیه‌سازی‌شده؛ نشان «محیط آموزشی» در تصویر باقی می‌ماند. برنامه‌های بیرونی در قاب گوشی به‌صورت بازسازی آموزشی با منبع و برچسب مشخص می‌شوند؛ ظاهر دقیق نسخهٔ جاری آن‌ها ادعا نمی‌شود.\n\nاین نسخه پیش از تولید صدا، ضبط یا تدوین به تأیید صاحب کار نیاز دارد.\n\n${scenes}\n`;
 }
 export function reviewHash(id) {
   const flow = scenario(id);

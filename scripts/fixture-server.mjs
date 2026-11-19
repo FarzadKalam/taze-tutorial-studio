@@ -1,3 +1,4 @@
+import { fixtureMedia } from './fixture-module-list.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServer } from 'vite';
@@ -17,7 +18,14 @@ export async function startFixtureServer(port = 5198) {
   const brand = await loadProductBrand();
   const server = await createServer({
     configFile: false, root: path.join(ROOT, 'fixture'), envDir: false, cacheDir: path.join(ROOT, '.cache/vite'),
-    plugins: [{ name: 'tutorial-product-brand', resolveId(id) { if (id === 'virtual:tutorial-brand') return '\0tutorial-brand'; },
+    plugins: [{ name: 'tutorial-list-media', configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const asset = fixtureMedia.get((req.url || '').split('?')[0]);
+        if (!asset) return next();
+        res.setHeader('Content-Type', asset.contentType);
+        res.end(asset.body);
+      });
+    } }, { name: 'tutorial-product-brand', resolveId(id) { if (id === 'virtual:tutorial-brand') return '\0tutorial-brand'; },
       load(id) { if (id === '\0tutorial-brand') return `export default ${JSON.stringify({ name: brand.name, cssVars: brand.cssVars, palette: brand.palette, fontFamily: brand.fontFamily, logo: '/@fs/' + brand.logo.replace(/\\/g, '/') })}`; } }, react()],
     css: { postcss: { plugins: [tailwind({ ...tailwindConfig, content: tailwindConfig.content.map(p => path.resolve(product, p).replace(/\\/g, '/')) }), autoprefixer()] } },
     resolve: { alias: [

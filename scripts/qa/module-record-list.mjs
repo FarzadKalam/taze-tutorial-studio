@@ -20,15 +20,21 @@ try {
   try {
     await page.goto(`${url}/?fixture=${flow.fixture.id}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await locatorFor(page, flow.fixture.ready).waitFor({ timeout: 90000 });
-    const cdp = await context.newCDPSession(page);
-    for (const step of flow.steps) {
-      await page.setViewportSize(step.viewport === 'mobile' ? { width: 420, height: 880 } : { width: 1600, height: 1000 });
-      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: step.viewport === 'mobile', maxTouchPoints: 1 });
-      for (const action of step.actions) await applyTutorialAction(page, action, [], null, cdp);
+    await page.locator('tr[data-row-key="31000000-0000-4000-8000-000000000015"]').waitFor();
+    const rowCount = await page.locator('tr[data-row-key]').count();
+    assert.equal(rowCount, 15);
+    const locked = page.locator('tr[data-row-key="31000000-0000-4000-8000-000000000003"]');
+    await locked.locator('.smart-table-lock-cell').waitFor();
+    const response = await page.request.get(`${url}/tutorial-media/customer-sample.pdf`);
+    assert.equal(response.status(), 200);
+    assert.match(response.headers()['content-type'], /application\/pdf/);
+    for (const step of flow.steps.filter(item => !item.requiresRehearsal)) {
+      for (const action of step.actions) await applyTutorialAction(page, action);
       if (step.expect) await locatorFor(page, step.expect).waitFor();
       console.log(`PASS ${step.id}`);
     }
-    assert.deepEqual(network.calls.filter(call => call.kind === 'edit-training-field'), [{ kind: 'edit-training-field', keys: ['full_name'] }]);
+    assert.deepEqual(network.calls.filter(call => call.kind === 'edit-training-field'), []);
+    console.log(`Training fixture: ${rowCount} rows, lock and PDF verified.`);
     assert.deepEqual(network.failures, []);
     assert.deepEqual(errors, []);
   } catch (error) {

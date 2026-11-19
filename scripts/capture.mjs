@@ -44,6 +44,9 @@ export async function applyTutorialAction(page, action, events = [], timeOrigin 
 export async function capture(id) {
   const approval = assertApproval(id);
   const flow = scenario(id), job = jobPath(id);
+  const pending = flow.steps.filter(step => step.requiresRehearsal);
+  if (pending.length) throw new Error(`این صحنه‌ها هنوز آمادهٔ ضبط نیستند: ${pending.map(step => step.title).join('، ')}`);
+
   const take = path.join(job, 'takes', new Date().toISOString().replace(/[:.]/g, '-'));
   fs.mkdirSync(path.join(take, 'assets'), { recursive: true });
   writeJson(path.join(job, 'status.json'), { phase: 'capturing', trainingOnly: true });
