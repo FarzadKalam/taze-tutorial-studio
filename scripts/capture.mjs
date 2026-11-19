@@ -17,7 +17,7 @@ export function locatorFor(page, target) {
   if (target.text) return page.getByText(target.text, { exact: true });
   throw new Error('هدف مرحله تعریف نشده است.');
 }
-async function act(page, action, events, timeOrigin = null) {
+export async function applyTutorialAction(page, action, events = [], timeOrigin = null, cdp = null) {
   if (action.op === 'hold') return;
   const element = locatorFor(page, action.target);
   await element.waitFor({ state: 'visible' });
@@ -28,7 +28,14 @@ async function act(page, action, events, timeOrigin = null) {
     await page.mouse.move(point.x, point.y, { steps: 14 });
     events.push({ ...point, op: action.op, time: timeOrigin === null ? 0 : (performance.now() - timeOrigin) / 1000, box });
   }
-  if (action.op === 'click') await element.click();
+  if (action.op === 'touch-hold') {
+    if (!cdp || !box) throw new Error('برای لمس طولانی نشست مرورگر لازم است.');
+    const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+    await page.waitForTimeout(950);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else if (action.op === 'mouse-hold') await element.click({ delay: 950 });
+  else if (action.op === 'click') await element.click();
   else if (action.op === 'fill') await element.fill(action.value);
   else if (action.op === 'type') { await element.fill(''); await element.pressSequentially(action.value, { delay: 65 }); }
   else throw new Error(`عملیات ناشناخته: ${action.op}`);
@@ -46,11 +53,13 @@ export async function capture(id) {
   try {
     browser = await chromium.launch({ executablePath: browserPath(), headless: true, env: localEnv() });
     const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, locale: 'fa-IR', serviceWorkers: 'block' });
-    network = await installFixtureNetwork(context);
+    network = await installFixtureNetwork(context, flow.fixture?.id);
     const page = await context.newPage(); page.setDefaultTimeout(25000);
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await page.getByPlaceholder('جستجو در اتصالات...').waitFor({ timeout: 120000 });
+    const fixtureUrl = new URL(url);
+    if (flow.fixture?.id) fixtureUrl.searchParams.set('fixture', flow.fixture.id);
+    await page.goto(fixtureUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await locatorFor(page, flow.fixture?.ready || { placeholder: 'جستجو در اتصالات...' }).waitFor({ timeout: 120000 });
     await page.evaluate(() => document.fonts.ready);
     const brand = await loadProductBrand();
     await page.evaluate(primary => {
@@ -76,8 +85,17 @@ export async function capture(id) {
       });
       document.addEventListener('mousedown', () => { cursor.style.background = primary; });
       document.addEventListener('mouseup', () => { cursor.style.background = '#ffffffaa'; });
+      document.addEventListener('pointerdown', event => {
+        if (event.pointerType !== 'touch') return;
+        cursor.style.left = `${event.clientX - 11}px`;
+        cursor.style.top = `${event.clientY - 11}px`;
+        cursor.style.background = primary;
+      }, true);
+      for (const phase of ['pointerup', 'pointercancel']) document.addEventListener(phase, event => {
+        if (event.pointerType === 'touch') cursor.style.background = '#ffffffaa';
+      }, true);
     }, brand.palette.primary);
-    for (const action of flow.setup || []) await act(page, action, []);
+    for (const action of flow.setup || []) await applyTutorialAction(page, action);
     await page.waitForTimeout(600);
     if (network.failures.length || errors.length) throw new Error('محیط اولیه آماده نیست: ' + JSON.stringify({ failures: network.failures, errors }));
     const voiceFile = path.join(job, 'voice.json');
@@ -87,8 +105,12 @@ export async function capture(id) {
     await cdp.send('Page.enable');
     for (const step of flow.steps) {
       network.advanceStage(step.id);
+      if (flow.fixture?.id === 'module-record-list') {
+        await page.setViewportSize(step.viewport === 'mobile' ? { width: 420, height: 880 } : { width: 1600, height: 1000 });
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: step.viewport === 'mobile', maxTouchPoints: 1 });
+      }
       await page.evaluate(surface => window.dispatchEvent(new CustomEvent('tutorial-surface', { detail: surface })), step.surface || { kind: 'product' });
-      await page.evaluate(isPhone => { document.documentElement.dataset.tutorialPointerMode = isPhone ? 'touch' : 'mouse'; }, step.surface?.kind === 'phone');
+      await page.evaluate(isPhone => { document.documentElement.dataset.tutorialPointerMode = isPhone ? 'touch' : 'mouse'; }, step.surface?.kind === 'phone' || step.viewport === 'mobile');
       await page.locator(`[data-tutorial-surface="${step.surface?.kind || 'product'}"]`).waitFor({ state: 'visible' });
       await page.waitForTimeout(250);
       const frames = [], events = [];
@@ -106,7 +128,7 @@ export async function capture(id) {
       const duration = audio ? Math.max(3, audio.duration + 0.8) : (step.seconds || 6);
       const started = performance.now();
       await page.waitForTimeout(audio ? 450 : 150);
-      for (const action of step.actions || []) await act(page, action, events, started);
+      for (const action of step.actions || []) await applyTutorialAction(page, action, events, started, cdp);
       if (step.expect) await locatorFor(page, step.expect).waitFor({ state: 'visible' });
       await page.waitForTimeout(Math.max(400, duration * 1000 - (performance.now() - started)));
       const elapsed = (performance.now() - started) / 1000;

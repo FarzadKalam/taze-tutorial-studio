@@ -20,7 +20,12 @@ export async function startFixtureServer(port = 5198) {
     plugins: [{ name: 'tutorial-product-brand', resolveId(id) { if (id === 'virtual:tutorial-brand') return '\0tutorial-brand'; },
       load(id) { if (id === '\0tutorial-brand') return `export default ${JSON.stringify({ name: brand.name, cssVars: brand.cssVars, palette: brand.palette, fontFamily: brand.fontFamily, logo: '/@fs/' + brand.logo.replace(/\\/g, '/') })}`; } }, react()],
     css: { postcss: { plugins: [tailwind({ ...tailwindConfig, content: tailwindConfig.content.map(p => path.resolve(product, p).replace(/\\/g, '/')) }), autoprefixer()] } },
-    resolve: { alias: { '@product': product }, dedupe: ['react', 'react-dom'] },
+    resolve: { alias: [
+      { find: '@product', replacement: product },
+      ...['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client'].map(name => ({
+        find: new RegExp(`^${name}$`), replacement: productRequire.resolve(name),
+      })),
+    ], dedupe: ['react', 'react-dom'] },
     define: { 'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('https://tutorial.invalid'),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('tutorial-fixture-public-key'),
       'import.meta.env.VITE_FILE_STORAGE_URL': JSON.stringify(''), 'import.meta.env.VITE_FILE_STORAGE_ANON_KEY': JSON.stringify('') },

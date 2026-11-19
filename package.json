@@ -1,6 +1,6 @@
 {
   "name": "taze-tutorial-studio",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -24,6 +24,7 @@
     "compose": "node scripts/cli.mjs compose",
     "hf": "node scripts/hyperframes.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:record-list": "node scripts/qa/module-record-list.mjs",
     "test:phone": "node scripts/qa/phone-simulation.mjs"
   },
   "dependencies": {

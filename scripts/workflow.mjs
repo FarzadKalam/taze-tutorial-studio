@@ -16,6 +16,11 @@ export function fingerprint(flow, product = appRoot()) {
     if (!/^[a-z0-9-]+$/.test(flow.editing.profile)) throw new Error('پروفایل تدوین نامعتبر است.');
     hash.update(fs.readFileSync(path.join(ROOT, 'editing', flow.editing.profile + '.json')));
   }
+  if (flow.fixture?.id === 'module-record-list') {
+    for (const file of ['fixture/ModuleRecordList.jsx', 'fixture/main.jsx', 'fixture/style.css', 'scripts/capture.mjs', 'scripts/fixture-module-list.mjs', 'scripts/fixture-server.mjs']) {
+      hash.update(file).update(fs.readFileSync(path.join(ROOT, file)));
+    }
+  }
   const brandAssets = fs.readdirSync(path.join(product, 'public/brand')).map(file => `public/brand/${file}`);
   for (const source of [...flow.sources, ...BRAND_SOURCES, ...brandAssets]) {
     const file = path.resolve(product, source), rel = path.relative(product, file);

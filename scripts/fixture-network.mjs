@@ -1,10 +1,13 @@
+import { createRecordListResponses } from './fixture-module-list.mjs';
+
 // Only synthetic data. No production host, token, user, or group is used here.
 export const DEMO = { org: '10000000-0000-4000-8000-000000000001', user: '20000000-0000-4000-8000-000000000001' };
-export async function installFixtureNetwork(context) {
+export async function installFixtureNetwork(context, fixtureId) {
   const records = new Map();
   const calls = [];
   const failures = [];
   let inboundReady = false;
+  const respondToList = fixtureId === 'module-record-list' ? createRecordListResponses(DEMO, calls) : null;
   const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
   const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: DEMO.user, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.training-only`;
   await context.addInitScript(({ token, user }) => {
@@ -22,6 +25,7 @@ export async function installFixtureNetwork(context) {
       const profile = { id: DEMO.user, org_id: DEMO.org, full_name: 'کاربر آموزش', role: 'admin', role_id: null, is_active: true };
       return json(request.headers().accept?.includes('object') ? profile : [profile]);
     }
+    if (respondToList && await respondToList(route, url, json)) return;
     if (url.pathname === '/rest/v1/integration_settings') {
       if (request.method() === 'GET') return json([...records.values()]);
       const body = request.postDataJSON();
